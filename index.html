@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PawPad{% if page == 'login' %} — Sign In{% elif page == 'settings' %} — Settings{% endif %}</title>
+  <style>
+    /* ── Variables & Reset ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #111111;
+      --surf:     #1a1a1a;
+      --surf2:    #222222;
+      --surf3:    #2a2a2a;
+      --bord:     #2e2e2e;
+      --bord2:    #3a3a3a;
+      --text:     #e0e0e0;
+      --muted:    #777777;
+      --accent:   #e8a44a;
+      --accent-h: #f0b85a;
+      --p-low:    #4a8fa3;
+      --p-norm:   #5a8fd4;
+      --p-high:   #d4874a;
+      --p-urg:    #d45a5a;
+      --r:        10px;
+      --r-sm:     6px;
+      --shadow:   0 2px 12px rgba(0,0,0,.4);
+      --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    }
+    html, body { background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.5; min-height:100vh; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    input,textarea,select,button { font-family:var(--font); font-size:14px; }
+    ::-webkit-scrollbar { width:6px; }
+    ::-webkit-scrollbar-track { background:var(--bg); }
+    ::-webkit-scrollbar-thumb { background:var(--bord2); border-radius:3px; }
+
+    /* ── Shared Buttons ──────────────────────────────────── */
+    .btn { border:none; border-radius:var(--r-sm); padding:8px 18px; font-weight:600; cursor:pointer; transition:background .15s; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; font-size:14px; }
+    .btn-primary { background:var(--accent); color:#111; }
+    .btn-primary:hover { background:var(--accent-h); }
+    .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--bord2); font-weight:400; transition:color .15s,border-color .15s; }
+    .btn-ghost:hover { color:var(--text); border-color:#555; text-decoration:none; }
+
+    /* ── Shared Inputs ───────────────────────────────────── */
+    .input,.select,.textarea { background:var(--surf2); border:1px solid var(--bord2); border-radius:var(--r-sm); padding:9px 12px; color:var(--text); outline:none; width:100%; transition:border-color .15s; }
+    .input:focus,.select:focus,.textarea:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(232,164,74,.1); }
+    .select { cursor:pointer; }
+    .select option { background:var(--surf2); }
+    .textarea { resize:vertical; line-height:1.5; }
+    .field { display:flex; flex-direction:column; gap:5px; }
+    .label { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); }
+
+    /* ── Alerts ──────────────────────────────────────────── */
+    .alert { padding:10px 14px; border-radius:var(--r-sm); margin-bottom:1rem; font-size:13px; border:1px solid; }
+    .alert-err { background:rgba(212,90,90,.12); border-color:rgba(212,90,90,.3); color:#e07070; }
+    .alert-ok  { background:rgba(58,125,68,.12);  border-color:rgba(58,125,68,.3);  color:#60b060; }
+
+    /* ══════════════════════════════════════════════════════
+       LOGIN
+    ══════════════════════════════════════════════════════ */
+    .login-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:2rem; background:radial-gradient(ellipse at 50% 30%, #1c1c1c 0%, var(--bg) 70%); }
+    .login-card { background:var(--surf); border:1px solid var(--bord); border-radius:16px; padding:2.5rem 2rem; width:100%; max-width:360px; text-align:center; box-shadow:var(--shadow),0 0 40px rgba(232,164,74,.05); }
+    .login-logo { display:flex; justify-content:center; margin-bottom:1rem; }
+    .login-title { font-size:2rem; font-weight:700; color:var(--accent); letter-spacing:-.5px; margin-bottom:4px; }
+    .login-sub   { color:var(--muted); font-size:13px; margin-bottom:1.8rem; }
+    .login-form  { display:flex; flex-direction:column; gap:12px; text-align:left; }
+    .pin-input { width:100%; background:var(--surf3); border:1px solid var(--bord2); border-radius:var(--r-sm); padding:12px 14px; color:var(--text); font-size:1.4rem; letter-spacing:6px; text-align:center; outline:none; transition:border-color .15s; }
+    .pin-input:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(232,164,74,.15); }
+    .pin-input::placeholder { letter-spacing:3px; font-size:1.2rem; opacity:.4; }
+    .login-note { margin-top:.8rem; font-size:12px; color:var(--muted); }
+    .login-note code { background:var(--surf3); padding:1px 5px; border-radius:3px; font-size:11px; color:var(--accent); }
+
+    /* ══════════════════════════════════════════════════════
+       APP SHELL
+    ══════════════════════════════════════════════════════ */
+    .app-wrap { max-width:900px; margin:0 auto; padding:0 16px 80px; }
+
+    .header { display:flex; align-items:center; justify-content:space-between; padding:16px 0 14px; border-bottom:1px solid var(--bord); position:sticky; top:0; background:var(--bg); z-index:50; gap:12px; }
+    .header-left { display:flex; align-items:center; gap:10px; }
+    .header-name { font-size:1.1rem; font-weight:700; color:var(--accent); }
+    .header-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+    .seg { display:flex; background:var(--surf2); border:1px solid var(--bord); border-radius:var(--r-sm); overflow:hidden; }
+    .seg-btn { background:transparent; border:none; color:var(--muted); padding:6px 14px; cursor:pointer; font-size:13px; transition:background .1s,color .1s; }
+    .seg-btn:hover  { background:var(--surf3); color:var(--text); }
+    .seg-btn.active { background:var(--surf3); color:var(--text); font-weight:600; }
+    .sort-sel { background:var(--surf2); border:1px solid var(--bord); color:var(--muted); padding:6px 10px; border-radius:var(--r-sm); cursor:pointer; outline:none; font-size:13px; }
+    .sort-sel option { background:var(--surf2); }
+
+    /* ── Add bar ─────────────────────────────────────────── */
+    .add-bar { background:var(--surf); border:1px solid var(--bord); border-radius:var(--r); margin:18px 0 20px; padding:14px 16px; box-shadow:var(--shadow); }
+    .add-form { display:flex; flex-direction:column; gap:10px; }
+    .add-note { background:transparent; border:none; outline:none; color:var(--text); font-size:15px; resize:none; width:100%; min-height:36px; line-height:1.5; padding:0; field-sizing:content; }
+    .add-note::placeholder { color:var(--muted); }
+    .add-meta { display:flex; align-items:flex-end; gap:10px; border-top:1px solid var(--bord); padding-top:10px; }
+    .add-meta-fields { display:flex; gap:10px; flex:1; flex-wrap:wrap; }
+    .req-wrap { flex:1; min-width:120px; }
+    .meta-input { background:var(--surf2); border:1px solid var(--bord); border-radius:var(--r-sm); padding:7px 10px; color:var(--text); outline:none; width:100%; transition:border-color .15s; }
+    .meta-input:focus { border-color:var(--accent); }
+    .meta-sel { background:var(--surf2); border:1px solid var(--bord); border-radius:var(--r-sm); padding:7px 10px; color:var(--text); outline:none; cursor:pointer; }
+    .meta-sel option { background:var(--surf2); }
+
+    /* ── Attachment drop zone & previews ─────────────────── */
+    .attach-zone {
+      border:1.5px dashed var(--bord2); border-radius:var(--r-sm);
+      padding:10px 12px; display:flex; align-items:center; gap:10px;
+      cursor:pointer; transition:border-color .15s, background .15s;
+      flex-wrap:wrap;
+    }
+    .attach-zone:hover, .attach-zone.drag-over { border-color:var(--accent); background:rgba(232,164,74,.04); }
+    .attach-zone-label { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:6px; flex-shrink:0; }
+    .attach-zone-label svg { opacity:.5; }
+    .file-input-hidden { display:none; }
+
+    /* preview strip */
+    .preview-strip { display:flex; flex-wrap:wrap; gap:8px; padding-top:2px; }
+    .preview-item {
+      position:relative; border-radius:6px; overflow:hidden;
+      border:1px solid var(--bord2); background:var(--surf2);
+      display:flex; align-items:center;
+    }
+    .preview-item img { width:64px; height:64px; object-fit:cover; display:block; }
+    .preview-item .file-chip {
+      padding:6px 10px; font-size:11px; color:var(--text);
+      max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .preview-remove {
+      position:absolute; top:2px; right:2px;
+      background:rgba(0,0,0,.7); border:none; cursor:pointer;
+      color:#fff; width:16px; height:16px; border-radius:3px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:10px; line-height:1; padding:0;
+    }
+    .preview-remove:hover { background:var(--p-urg); }
+
+    /* ── Task rows ───────────────────────────────────────── */
+    .task-list { display:flex; flex-direction:column; gap:6px; }
+    .task-row { display:flex; align-items:flex-start; gap:12px; background:var(--surf); border:1px solid var(--bord); border-left:3px solid #3a3a3a; border-radius:var(--r); padding:12px 14px 12px 12px; transition:background .12s, transform .1s; }
+    .task-row:hover { background:var(--surf2); transform:translateX(1px); }
+    .task-row.priority-low    { border-left-color:var(--p-low); }
+    .task-row.priority-normal { border-left-color:var(--p-norm); }
+    .task-row.priority-high   { border-left-color:var(--p-high); }
+    .task-row.priority-urgent { border-left-color:var(--p-urg); }
+    .task-row.status-done     { opacity:.5; }
+
+    .task-check { background:none; border:none; cursor:pointer; padding:2px; flex-shrink:0; display:flex; margin-top:1px; opacity:.65; transition:opacity .15s,transform .12s; }
+    .task-check:hover { opacity:1; transform:scale(1.1); }
+
+    .task-body { flex:1; min-width:0; cursor:pointer; }
+    .task-note { font-size:14px; color:var(--text); line-height:1.55; margin-bottom:6px; word-break:break-word; white-space:pre-wrap; }
+    .task-note.done { text-decoration:line-through; color:var(--muted); }
+    .task-note .blank { color:var(--muted); font-style:italic; }
+
+    .task-chips { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+    .chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:100px; font-size:11px; font-weight:500; border:1px solid transparent; }
+    .chip-who  { background:rgba(232,164,74,.12); color:var(--accent); border-color:rgba(232,164,74,.2); }
+    .chip-low  { background:rgba(74,143,163,.15);  color:var(--p-low);  border-color:rgba(74,143,163,.25); }
+    .chip-norm { background:rgba(90,143,212,.15);  color:var(--p-norm); border-color:rgba(90,143,212,.25); }
+    .chip-high { background:rgba(212,135,74,.15);  color:var(--p-high); border-color:rgba(212,135,74,.25); }
+    .chip-urg  { background:rgba(212,90,90,.15);   color:var(--p-urg);  border-color:rgba(212,90,90,.25); }
+    .chip-date { color:var(--muted); font-size:11px; }
+    .chip-edit { opacity:.6; }
+
+    /* attachment thumbnail strip on task rows */
+    .task-attachments { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .att-thumb {
+      position:relative; border-radius:5px; overflow:hidden;
+      border:1px solid var(--bord2); cursor:pointer;
+      transition:border-color .15s;
+    }
+    .att-thumb:hover { border-color:var(--accent); }
+    .att-thumb img { width:56px; height:56px; object-fit:cover; display:block; }
+    .att-file {
+      display:flex; align-items:center; gap:5px;
+      padding:5px 9px; background:var(--surf2);
+      font-size:11px; color:var(--text); max-width:150px;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .att-file svg { flex-shrink:0; opacity:.5; }
+    .att-count { font-size:11px; color:var(--muted); align-self:center; }
+
+    .task-del { background:none; border:none; cursor:pointer; color:var(--muted); opacity:0; padding:4px; flex-shrink:0; border-radius:4px; transition:opacity .15s,color .15s; display:flex; margin-top:2px; }
+    .task-row:hover .task-del { opacity:.55; }
+    .task-del:hover { opacity:1 !important; color:var(--p-urg); }
+
+    .empty-state { text-align:center; padding:4rem 2rem; color:var(--muted); }
+    .empty-paw { font-size:3rem; margin-bottom:1rem; opacity:.25; }
+
+    /* ══════════════════════════════════════════════════════
+       MODAL (edit + attachment lightbox)
+    ══════════════════════════════════════════════════════ */
+    .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.75); backdrop-filter:blur(3px); z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; }
+    .backdrop.open { display:flex; }
+    .modal { background:var(--surf); border:1px solid var(--bord2); border-radius:14px; width:100%; max-width:560px; box-shadow:0 8px 40px rgba(0,0,0,.6); overflow:hidden; max-height:90vh; display:flex; flex-direction:column; }
+    .modal-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--bord); flex-shrink:0; }
+    .modal-head h3 { font-size:15px; font-weight:600; }
+    .modal-x { background:none; border:none; color:var(--muted); cursor:pointer; font-size:16px; padding:4px 8px; border-radius:4px; }
+    .modal-x:hover { color:var(--text); }
+    .modal-body { padding:20px; display:flex; flex-direction:column; gap:16px; overflow-y:auto; }
+    .modal-row  { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .modal-foot { display:flex; justify-content:flex-end; gap:10px; padding-top:4px; border-top:1px solid var(--bord); flex-shrink:0; }
+
+    /* existing attachments list in edit modal */
+    .existing-attachments { display:flex; flex-direction:column; gap:6px; }
+    .exist-att-row {
+      display:flex; align-items:center; gap:10px;
+      background:var(--surf2); border:1px solid var(--bord);
+      border-radius:6px; padding:6px 10px;
+    }
+    .exist-att-thumb { width:36px; height:36px; object-fit:cover; border-radius:4px; flex-shrink:0; cursor:pointer; }
+    .exist-att-icon  { width:36px; height:36px; display:flex; align-items:center; justify-content:center; flex-shrink:0; opacity:.5; }
+    .exist-att-name  { flex:1; font-size:12px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .exist-att-size  { font-size:11px; color:var(--muted); flex-shrink:0; }
+    .exist-att-del   { background:none; border:none; cursor:pointer; color:var(--muted); padding:4px; border-radius:4px; display:flex; align-items:center; transition:color .15s; flex-shrink:0; }
+    .exist-att-del:hover { color:var(--p-urg); }
+
+    /* lightbox */
+    .lightbox { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:200; display:none; align-items:center; justify-content:center; padding:1rem; cursor:zoom-out; }
+    .lightbox.open { display:flex; }
+    .lightbox img { max-width:100%; max-height:90vh; object-fit:contain; border-radius:4px; box-shadow:0 4px 40px rgba(0,0,0,.8); }
+    .lightbox-close { position:fixed; top:16px; right:20px; background:rgba(255,255,255,.1); border:none; color:#fff; cursor:pointer; font-size:20px; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+    .lightbox-close:hover { background:rgba(255,255,255,.2); }
+
+    /* ══════════════════════════════════════════════════════
+       SETTINGS
+    ══════════════════════════════════════════════════════ */
+    .settings-wrap { min-height:100vh; display:flex; align-items:flex-start; justify-content:center; padding:3rem 1rem; }
+    .settings-card { background:var(--surf); border:1px solid var(--bord); border-radius:14px; width:100%; max-width:580px; padding:2rem; }
+    .settings-head { display:flex; align-items:center; gap:12px; margin-bottom:1.5rem; border-bottom:1px solid var(--bord); padding-bottom:1rem; }
+    .settings-head h2 { flex:1; font-size:1.1rem; }
+    .settings-section { margin-bottom:1.8rem; }
+    .settings-section h3 { font-size:13px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.5px; margin-bottom:.4rem; }
+    .settings-desc { font-size:13px; color:var(--muted); margin-bottom:1rem; line-height:1.6; }
+    .settings-grid { display:grid; gap:14px; }
+    .settings-row  { display:flex; flex-direction:column; gap:6px; }
+    .check-label   { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--muted); }
+    .check-label input[type=checkbox] { width:15px; height:15px; accent-color:var(--accent); cursor:pointer; }
+    .two-col   { grid-template-columns:2fr 1fr; }
+    .three-col { grid-template-columns:1fr 1fr 1fr; }
+    .settings-foot { padding-top:1rem; border-top:1px solid var(--bord); }
+    .info-box { background:var(--surf2); border:1px solid var(--bord); border-radius:var(--r-sm); padding:10px 14px; font-size:12px; color:var(--muted); line-height:1.7; }
+    .info-box strong { color:var(--text); font-weight:500; }
+    .info-box code   { background:var(--surf3); padding:1px 5px; border-radius:3px; font-size:11px; color:var(--accent); }
+    .divider { border:none; border-top:1px solid var(--bord); margin:1.5rem 0; }
+
+    /* ══════════════════════════════════════════════════════
+       UPLOAD PROGRESS OVERLAY
+    ══════════════════════════════════════════════════════ */
+    .upload-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.82);
+      backdrop-filter: blur(4px); z-index: 300;
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 20px;
+    }
+    .upload-overlay.active { display: flex; }
+    .upload-box {
+      background: var(--surf); border: 1px solid var(--bord2);
+      border-radius: 14px; padding: 32px 40px;
+      min-width: 300px; max-width: 420px; width: 90%;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      box-shadow: 0 8px 40px rgba(0,0,0,.6);
+    }
+    .upload-icon { opacity: .6; animation: upload-bounce .8s ease-in-out infinite alternate; }
+    @keyframes upload-bounce { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+    .upload-label { font-size: 15px; font-weight: 600; color: var(--text); }
+    .upload-sub   { font-size: 12px; color: var(--muted); margin-top: -10px; }
+    .upload-track {
+      width: 100%; height: 6px; background: var(--surf3);
+      border-radius: 3px; overflow: hidden;
+    }
+    .upload-fill {
+      height: 100%; width: 0%; background: var(--accent);
+      border-radius: 3px; transition: width .1s linear;
+    }
+    .upload-pct { font-size: 13px; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    @media (max-width:600px) {
+      .add-meta { flex-direction:column; align-items:stretch; }
+      .add-meta .btn { width:100%; justify-content:center; }
+      .modal-row,.two-col,.three-col { grid-template-columns:1fr !important; }
+      .seg-btn { padding:6px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+{# ── Dog SVG macro ────────────────────────────────────────────── #}
+{% macro dog_svg(size, bg) %}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 52 52" fill="none">
+  <circle cx="26" cy="24" r="16" fill="{{ bg }}" stroke="#e8a44a" stroke-width="2"/>
+  <ellipse cx="13" cy="16" rx="6" ry="9" fill="#e8a44a" transform="rotate(-15 13 16)"/>
+  <ellipse cx="39" cy="16" rx="6" ry="9" fill="#e8a44a" transform="rotate(15 39 16)"/>
+  <ellipse cx="13" cy="16" rx="4" ry="6.5" fill="#c47d22" transform="rotate(-15 13 16)"/>
+  <ellipse cx="39" cy="16" rx="4" ry="6.5" fill="#c47d22" transform="rotate(15 39 16)"/>
+  <circle cx="21" cy="22" r="2.5" fill="#e0e0e0"/><circle cx="31" cy="22" r="2.5" fill="#e0e0e0"/>
+  <circle cx="21.8" cy="21.2" r="1" fill="#111"/><circle cx="31.8" cy="21.2" r="1" fill="#111"/>
+  <ellipse cx="26" cy="28" rx="3.5" ry="2.5" fill="#111"/>
+  <path d="M23 30.5 Q26 33 29 30.5" stroke="#e0e0e0" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+</svg>
+{% endmacro %}
+
+{# ═══════════════════════════════════════════════════
+   LOGIN PAGE
+═══════════════════════════════════════════════════ #}
+{% if page == 'login' %}
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="login-logo">{{ dog_svg(52,'#2a2a2a') }}</div>
+    <h1 class="login-title">PawPad</h1>
+    <p class="login-sub">Your task companion</p>
+    {% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+    <form method="POST" action="/login" class="login-form">
+      <div><label style="font-size:13px;color:var(--muted);" for="pin">Enter your PIN <span style="font-size:11px;opacity:.6;">(4–6 digits)</span></label></div>
+      <input type="password" id="pin" name="pin" class="pin-input"
+             inputmode="numeric" maxlength="6" minlength="4"
+             autocomplete="off" placeholder="••••••" autofocus/>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:15px;">Enter</button>
+    </form>
+    <p class="login-note">New PIN? Created automatically.</p>
+    <p class="login-note" style="margin-top:.3rem;">PIN <code>999999</code> opens settings.</p>
+  </div>
+</div>
+
+{# ═══════════════════════════════════════════════════
+   TASKS PAGE
+═══════════════════════════════════════════════════ #}
+{% elif page == 'tasks' %}
+<div class="app-wrap">
+
+  <header class="header">
+    <div class="header-left">
+      {{ dog_svg(26,'#1e1e1e') }}
+      <span class="header-name">PawPad</span>
+    </div>
+    <div class="header-right">
+      <div class="seg">
+        <button class="seg-btn {% if show=='open' %}active{% endif %}" onclick="qp('show','open')">Open</button>
+        <button class="seg-btn {% if show=='done' %}active{% endif %}" onclick="qp('show','done')">Done</button>
+        <button class="seg-btn {% if show=='all'  %}active{% endif %}" onclick="qp('show','all')">All</button>
+      </div>
+      <select class="sort-sel" onchange="qp('sort',this.value)">
+        <option value="date_desc" {% if sort=='date_desc' %}selected{% endif %}>Newest first</option>
+        <option value="date_asc"  {% if sort=='date_asc'  %}selected{% endif %}>Oldest first</option>
+        <option value="requester" {% if sort=='requester' %}selected{% endif %}>By requester</option>
+        <option value="priority"  {% if sort=='priority'  %}selected{% endif %}>By priority</option>
+      </select>
+      <a href="/logout" class="btn btn-ghost">Sign out</a>
+    </div>
+  </header>
+
+  <!-- ── Add bar ── -->
+  <div class="add-bar">
+    <form method="POST" action="/tasks/add?sort={{ sort }}&show={{ show }}"
+          class="add-form" id="addForm" enctype="multipart/form-data">
+
+      <textarea name="note" id="addNote" class="add-note" rows="1"
+                placeholder="What needs to be done… (paste an image or drag files below)"></textarea>
+
+      <!-- Pending attachment previews -->
+      <div class="preview-strip" id="addPreview"></div>
+      <input type="hidden" name="pasted_images" id="addPastedImages" value="[]"/>
+
+      <!-- Drop / click zone -->
+      <div class="attach-zone" id="addDropZone">
+        <span class="attach-zone-label">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M14.5 9.5v3a2 2 0 01-2 2h-9a2 2 0 01-2-2v-3M8 1v9M5 4l3-3 3 3"/>
+          </svg>
+          Attach files or drop here
+        </span>
+        <input type="file" name="attachments" id="addFileInput" class="file-input-hidden" multiple/>
+      </div>
+
+      <div class="add-meta">
+        <div class="add-meta-fields">
+          <div class="field req-wrap">
+            <span class="label">From</span>
+            <input type="text" name="requester" class="meta-input"
+                   placeholder="Name (optional)" autocomplete="off" list="req-list"/>
+            <datalist id="req-list">{% for r in requesters %}<option value="{{ r }}">{% endfor %}</datalist>
+          </div>
+          <div class="field">
+            <span class="label">Priority</span>
+            <select name="priority" class="meta-sel">
+              <option value="none">— none —</option>
+              <option value="low">Low</option>
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 1a1 1 0 011 1v5h5a1 1 0 010 2H9v5a1 1 0 01-2 0V9H2a1 1 0 010-2h5V2a1 1 0 011-1z"/>
+          </svg>
+          Save
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ── Task list ── -->
+  <main class="task-list" id="taskList">
+    {% if not tasks %}
+    <div class="empty-state"><div class="empty-paw">🐾</div><p>No tasks here. Add one above.</p></div>
+    {% else %}
+    {% for task in tasks %}
+    {% set atts = attach_map.get(task.id, []) %}
+    <div class="task-row priority-{{ task.priority or 'none' }} status-{{ task.status }}" id="t{{ task.id }}">
+
+      <button class="task-check" onclick="toggleStatus({{ task.id }},this)">
+        <svg class="chk" width="18" height="18" viewBox="0 0 18 18" fill="none">
+          {% if task.status=='done' %}
+          <circle cx="9" cy="9" r="8" fill="#3a7d44" stroke="#3a7d44"/>
+          <path d="M5 9l3 3 5-5" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          {% else %}
+          <circle cx="9" cy="9" r="8" stroke="#444" stroke-width="1.5"/>
+          {% endif %}
+        </svg>
+      </button>
+
+      <div class="task-body" onclick="openEdit({{ task.id }})">
+        <div class="task-note{% if task.status=='done' %} done{% endif %}">
+          {%- if task.note %}{{ task.note }}{% else %}<span class="blank">(no note)</span>{% endif -%}
+        </div>
+
+        <!-- Attachment strip on task row -->
+        {% if atts %}
+        <div class="task-attachments">
+          {% for a in atts[:5] %}
+          {% if a.is_image %}
+          <div class="att-thumb" onclick="event.stopPropagation();lightbox('/attach/{{ a.id }}')" title="{{ a.filename }}">
+            <img src="/attach/{{ a.id }}" loading="lazy"/>
+          </div>
+          {% else %}
+          <a class="att-file" href="/attach/{{ a.id }}" download="{{ a.filename }}"
+             onclick="event.stopPropagation()" title="{{ a.filename }}">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 0h8l4 4v12H0V0h4zm7 1v4h4L11 1zM2 14h12V6H9V2H2v12z"/>
+            </svg>
+            {{ a.filename }}
+          </a>
+          {% endif %}
+          {% endfor %}
+          {% if atts|length > 5 %}
+          <span class="att-count">+{{ atts|length - 5 }} more</span>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="task-chips">
+          {% if task.requester %}<span class="chip chip-who">{{ task.requester }}</span>{% endif %}
+          {% if task.priority and task.priority != 'none' %}
+          <span class="chip chip-{{ 'norm' if task.priority=='normal' else task.priority[:3] }}">{{ task.priority }}</span>
+          {% endif %}
+          <span class="chip chip-date">{{ task.created_at.strftime('%b %d, %Y') }}</span>
+          {% if task.updated_at and task.updated_at.strftime('%Y%m%d%H%M%S') != task.created_at.strftime('%Y%m%d%H%M%S') %}
+          <span class="chip chip-date chip-edit">edited {{ task.updated_at.strftime('%b %d') }}</span>
+          {% endif %}
+          {% if atts %}<span class="chip chip-date">📎 {{ atts|length }}</span>{% endif %}
+        </div>
+      </div>
+
+      <button class="task-del" onclick="delTask({{ task.id }})">
+        <svg width="13" height="13" viewBox="0 0 14 14">
+          <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </main>
+
+</div>
+
+<!-- ── Edit Modal ── -->
+<div class="backdrop" id="backdrop" onclick="maybeClose(event)">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Edit Task</h3>
+      <button class="modal-x" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody">
+      <input type="hidden" id="eId"/>
+
+      <div class="field">
+        <label class="label" for="eNote">Note</label>
+        <textarea id="eNote" class="textarea" rows="4" placeholder="What needs doing…"></textarea>
+      </div>
+
+      <div class="modal-row">
+        <div class="field">
+          <label class="label" for="eWho">From</label>
+          <input type="text" id="eWho" class="input" placeholder="Name (optional)"
+                 autocomplete="off" list="req-list-edit"/>
+          <datalist id="req-list-edit">{% for r in requesters %}<option value="{{ r }}">{% endfor %}</datalist>
+        </div>
+        <div class="field">
+          <label class="label" for="ePri">Priority</label>
+          <select id="ePri" class="select">
+            <option value="none">— none —</option>
+            <option value="low">Low</option>
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+            <option value="urgent">Urgent</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Existing attachments -->
+      <div class="field" id="existingAttachSection" style="display:none">
+        <label class="label">Attachments</label>
+        <div class="existing-attachments" id="existingAttachList"></div>
+      </div>
+
+      <!-- New attachments for this edit -->
+      <div class="field">
+        <label class="label">Add more files</label>
+        <div class="preview-strip" id="editPreview"></div>
+        <input type="hidden" id="editPastedImages" value="[]"/>
+        <div class="attach-zone" id="editDropZone">
+          <span class="attach-zone-label">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M14.5 9.5v3a2 2 0 01-2 2h-9a2 2 0 01-2-2v-3M8 1v9M5 4l3-3 3 3"/>
+            </svg>
+            Attach or drop files
+          </span>
+          <input type="file" id="editFileInput" class="file-input-hidden" multiple/>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveEdit()">Save changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Lightbox ── -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  <img id="lightboxImg" src="" alt=""/>
+</div>
+
+<!-- task data for JS -->
+<script>
+const TD = {
+  {% for task in tasks %}
+  {{ task.id }}: {
+    n: {{ (task.note or '') | tojson }},
+    w: {{ (task.requester or '') | tojson }},
+    p: {{ (task.priority or 'none') | tojson }},
+    a: {{ (attach_map.get(task.id, []) | tojson) }}
+  },
+  {% endfor %}
+};
+const UPLOAD_MAX_MB = {{ upload_max_mb | int }};
+</script>
+
+{# ═══════════════════════════════════════════════════
+   SETTINGS PAGE
+═══════════════════════════════════════════════════ #}
+{% elif page == 'settings' %}
+<div class="settings-wrap">
+  <div class="settings-card">
+    <div class="settings-head">
+      <a href="/login" class="btn btn-ghost" style="padding:6px 12px;">← Back</a>
+      <h2>Settings</h2>
+      <a href="/admin" class="btn btn-ghost" style="padding:6px 12px;">Admin Panel →</a>
+    </div>
+    {% if msg %}<div class="alert alert-ok">{{ msg }}</div>{% endif %}
+
+    <form method="POST">
+      <!-- Syslog -->
+      <div class="settings-section">
+        <h3>Syslog</h3>
+        <p class="settings-desc">Forward PawPad activity to a remote syslog server.</p>
+        <div class="settings-grid">
+          <div class="settings-row">
+            <label class="check-label"><input type="checkbox" name="syslog_enabled" {% if cfg.syslog_enabled=='1' %}checked{% endif %}/> Enable syslog</label>
+          </div>
+          <div class="settings-grid two-col">
+            <div class="field"><label class="label">Host / IP</label><input type="text" name="syslog_host" class="input" value="{{ cfg.syslog_host }}" placeholder="192.168.1.100"/></div>
+            <div class="field"><label class="label">Port</label><input type="number" name="syslog_port" class="input" value="{{ cfg.syslog_port or 514 }}" min="1" max="65535"/></div>
+          </div>
+          <div class="field" style="max-width:200px;">
+            <label class="label">Facility</label>
+            <select name="syslog_facility" class="select">
+              {% for f in ['kern','user','mail','daemon','auth','syslog','lpr','news','uucp','cron','local0','local1','local2','local3','local4','local5','local6','local7'] %}
+              <option value="{{ f }}" {% if cfg.syslog_facility==f %}selected{% endif %}>{{ f }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+      <hr class="divider"/>
+
+      <!-- Backups -->
+      <div class="settings-section">
+        <h3>Database Backups</h3>
+        <p class="settings-desc">Copies the live SQLite database on a rolling schedule using SQLite's built-in backup API — safe while the app is running and has your attachment BLOBs included.</p>
+        <div class="settings-grid">
+          <div class="settings-row">
+            <label class="check-label"><input type="checkbox" name="backup_enabled" {% if cfg.backup_enabled=='1' %}checked{% endif %}/> Enable scheduled backups</label>
+          </div>
+          <div class="field"><label class="label">Backup directory (blank = <code>instance/backups/</code>)</label><input type="text" name="backup_path" class="input" value="{{ cfg.backup_path }}" placeholder="/path/to/backups"/></div>
+          <div class="settings-grid" style="background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:14px;gap:10px;">
+            <label class="check-label"><input type="checkbox" name="backup_hourly_enabled" {% if cfg.backup_hourly_enabled=='1' %}checked{% endif %}/><strong style="color:var(--text);">Hourly backups</strong></label>
+            <div class="field" style="max-width:160px;"><label class="label">Keep how many?</label><input type="number" name="backup_hourly_keep" class="input" value="{{ cfg.backup_hourly_keep or 24 }}" min="1" max="999"/></div>
+            <p style="font-size:12px;color:var(--muted);">Last run: <strong style="color:var(--text);">{{ cfg.backup_last_hourly }}</strong></p>
+          </div>
+          <div class="settings-grid" style="background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:14px;gap:10px;">
+            <label class="check-label"><input type="checkbox" name="backup_daily_enabled" {% if cfg.backup_daily_enabled=='1' %}checked{% endif %}/><strong style="color:var(--text);">Daily backups</strong></label>
+            <div class="field" style="max-width:160px;"><label class="label">Keep how many?</label><input type="number" name="backup_daily_keep" class="input" value="{{ cfg.backup_daily_keep or 30 }}" min="1" max="999"/></div>
+            <p style="font-size:12px;color:var(--muted);">Last run: <strong style="color:var(--text);">{{ cfg.backup_last_daily }}</strong></p>
+          </div>
+        </div>
+      </div>
+      <hr class="divider"/>
+
+      <!-- Uploads -->
+      <div class="settings-section">
+        <h3>Attachments</h3>
+        <p class="settings-desc">Files are stored as BLOBs inside the SQLite database and are included in backups automatically.</p>
+        <div class="field" style="max-width:200px;">
+          <label class="label">Max file size (MB)</label>
+          <input type="number" name="upload_max_mb" class="input" value="{{ cfg.upload_max_mb or 10 }}" min="1" max="100"/>
+        </div>
+      </div>
+      <hr class="divider"/>
+
+      <!-- Info -->
+      <div class="settings-section">
+        <h3>Session Info</h3>
+        <div class="info-box">
+          Sessions stay logged in for <strong>{{ session_days }} days</strong> per visit (signed cookies).<br/>
+          Change <code>SESSION_DAYS</code> at the top of <code>app.py</code> to adjust.<br/>
+          <strong>Database:</strong> <code>{{ db_path }}</code>
+        </div>
+      </div>
+      <div class="settings-foot"><button type="submit" class="btn btn-primary">Save Settings</button></div>
+    </form>
+    <p style="margin-top:1.5rem;font-size:12px;color:var(--muted);text-align:center;">PawPad v1.0 — Dark by nature 🐾</p>
+  </div>
+</div>
+{% endif %}
+
+<!-- Upload progress overlay (shared by add form + edit modal) -->
+<div class="upload-overlay" id="uploadOverlay">
+  <div class="upload-box">
+    <div class="upload-icon">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#e8a44a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <div class="upload-label" id="uploadLabel">Uploading…</div>
+    <div class="upload-track">
+      <div class="upload-fill" id="uploadFill"></div>
+    </div>
+    <div class="upload-pct" id="uploadPct">0%</div>
+    <div class="upload-sub" id="uploadSub"></div>
+  </div>
+</div>
+
+
+{# ═══════════════════════════════════════════════════
+   ADMIN PANEL PAGE
+═══════════════════════════════════════════════════ #}
+{% elif page == 'admin' %}
+<div class="settings-wrap" style="padding:2rem 1rem;">
+<div class="settings-card" style="max-width:900px;">
+
+  <div class="settings-head">
+    <a href="/settings" class="btn btn-ghost" style="padding:6px 12px;">← Settings</a>
+    <h2>Admin Panel</h2>
+    <span style="color:var(--muted);font-size:13px;">PIN 999999</span>
+  </div>
+
+  <!-- Summary Stats -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:1.5rem;">
+    {% for label,val in [('Users',stats.user_count),('Tasks',stats.task_count),('Open',stats.open_count),('Done',stats.done_count),('Files',stats.attach_count),('File Size',stats.attach_size)] %}
+    <div style="background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:12px 14px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:4px;">{{ label }}</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--accent);">{{ val }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Purge Section -->
+  <div style="background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:16px;margin-bottom:1.5rem;">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <div style="flex:1;min-width:200px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;">Purge Old Attachment Files</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.7;">
+          Deletes all file attachments from tasks that have been <strong style="color:var(--text);">marked done for more than 7 days</strong>.
+          Tasks and their notes are kept — only attached files are removed.
+          The 7-day buffer means accidentally closed tasks can still be reopened without losing files.
+        </div>
+        <div style="margin-top:10px;font-size:13px;">
+          Eligible now: <strong style="color:{% if stats.purge_count > 0 %}var(--p-high){% else %}var(--text){% endif %};">
+          {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }} · {{ stats.purge_size }}</strong>
+        </div>
+      </div>
+      <button id="purgeBtn" class="btn btn-ghost"
+              style="border-color:var(--p-urg);color:var(--p-urg);flex-shrink:0;align-self:center;"
+              onclick="doPurge()"
+              {% if stats.purge_count == 0 %}disabled{% endif %}>
+        🗑 Purge {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }}
+      </button>
+    </div>
+    <div id="purgeResult" style="display:none;margin-top:12px;" class="alert alert-ok"></div>
+  </div>
+
+  <!-- User / Task Accordion -->
+  <div style="display:flex;flex-direction:column;gap:10px;">
+    {% for u in user_data %}
+    <details {% if loop.first %}open{% endif %} style="border:1px solid var(--bord);border-radius:var(--r-sm);overflow:hidden;">
+      <summary style="cursor:pointer;padding:12px 16px;background:var(--surf2);display:flex;align-items:center;gap:10px;list-style:none;user-select:none;">
+        <span style="font-size:13px;font-weight:600;color:var(--accent);">User #{{ u.id }}</span>
+        <span style="font-size:12px;color:var(--muted);">joined {{ u.created }}</span>
+        <span style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <span class="chip chip-date">{{ u.open_count }} open</span>
+          <span class="chip chip-date">{{ u.done_count }} done</span>
+          {% if u.att_count %}<span class="chip chip-date">📎 {{ u.att_count }} · {{ u.att_size }}</span>{% endif %}
+        </span>
+      </summary>
+
+      <div>
+        {% if not u.tasks %}
+        <div style="padding:16px;color:var(--muted);font-size:13px;">No tasks yet.</div>
+        {% else %}
+        {% for t in u.tasks %}
+        <div id="atr{{ t.id }}" style="padding:10px 14px;display:flex;align-items:flex-start;gap:10px;border-top:1px solid var(--bord);background:{% if t.status=='done' %}rgba(0,0,0,.12){% else %}var(--surf){% endif %};">
+
+          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
+                  onclick="adminToggleStatus({{ t.id }}, this)">
+            {{ '✓ Done' if t.status=='done' else '◯ Open' }}
+          </button>
+
+          <div style="flex:1;min-width:0;cursor:pointer;" onclick="adminOpenEdit({{ t.id }})">
+            <div style="font-size:13px;line-height:1.5;margin-bottom:5px;word-break:break-word;white-space:pre-wrap;
+                        color:{% if t.status=='done' %}var(--muted){% else %}var(--text){% endif %};
+                        {% if t.status=='done' %}text-decoration:line-through;{% endif %}">{{ t.note or '(no note)' }}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+              {% if t.requester %}<span class="chip chip-who">{{ t.requester }}</span>{% endif %}
+              {% if t.priority and t.priority != 'none' %}<span class="chip chip-{{ 'norm' if t.priority=='normal' else t.priority[:3] }}">{{ t.priority }}</span>{% endif %}
+              <span class="chip chip-date">{{ t.created }}</span>
+              {% if t.att_count %}<span class="chip chip-date">📎 {{ t.att_count }} · {{ t.att_size }}</span>{% endif %}
+            </div>
+            {% if t.atts %}
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;">
+              {% for a in t.atts %}
+              {% if a.is_image %}
+              <div class="att-thumb" onclick="event.stopPropagation();lightbox('/admin/attach/{{ a.id }}')" title="{{ a.filename }}">
+                <img src="/admin/attach/{{ a.id }}" loading="lazy"/>
+              </div>
+              {% else %}
+              <a class="att-file" href="/admin/attach/{{ a.id }}" download="{{ a.filename }}" onclick="event.stopPropagation()">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 0h8l4 4v12H0V0h4zm7 1v4h4L11 1zM2 14h12V6H9V2H2v12z"/></svg>{{ a.filename }}
+              </a>
+              {% endif %}
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+
+          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
+                  onclick="adminOpenEdit({{ t.id }})">Edit</button>
+        </div>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+
+</div>
+</div>
+
+<!-- Admin edit modal -->
+<div class="backdrop" id="adminBackdrop" onclick="if(event.target===this)closeAdminEdit()">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Edit Task <span id="adminEditLabel" style="color:var(--muted);font-weight:400;font-size:13px;"></span></h3>
+      <button class="modal-x" onclick="closeAdminEdit()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="adminTid"/>
+      <div class="field">
+        <label class="label">Note</label>
+        <textarea id="adminNote" class="textarea" rows="4"></textarea>
+      </div>
+      <div class="modal-row">
+        <div class="field">
+          <label class="label">From</label>
+          <input type="text" id="adminWho" class="input" placeholder="Name (optional)"/>
+        </div>
+        <div class="field">
+          <label class="label">Priority</label>
+          <select id="adminPri" class="select">
+            <option value="none">— none —</option>
+            <option value="low">Low</option>
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+            <option value="urgent">Urgent</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label">Status</label>
+        <select id="adminStatus" class="select">
+          <option value="open">Open</option>
+          <option value="done">Done</option>
+        </select>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeAdminEdit()">Cancel</button>
+        <button class="btn btn-primary" onclick="adminSaveEdit()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  <img id="lightboxImg" src="" alt=""/>
+</div>
+
+<script>
+const ADMIN_TASKS = {
+  {% for u in user_data %}{% for t in u.tasks %}
+  {{ t.id }}: { n: {{ t.note|tojson }}, w: {{ t.requester|tojson }}, p: {{ t.priority|tojson }}, s: {{ t.status|tojson }} },
+  {% endfor %}{% endfor %}
+};
+</script>
+
+{% endif %}{# ─── end page checks ─── #}
+
+<script src="/static/app.js"></script>
+</body>
+</html>
