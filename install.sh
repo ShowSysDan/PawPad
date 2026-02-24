@@ -116,7 +116,7 @@ echo -e "${GREEN}═════════════════════
 echo -e "${GREEN}  PawPad is installed and running!${NC}"
 echo -e "${GREEN}══════════════════════════════════════════════════${NC}"
 echo ""
-echo -e "  Access:   ${YELLOW}http://localhost:5000${NC}"
+echo -e "  Access:   ${YELLOW}http://localhost:5300${NC}"
 echo -e "  Service:  systemctl status ${SERVICE_NAME}"
 echo -e "  Logs:     journalctl -u ${SERVICE_NAME} -f"
 echo -e "  Stop:     systemctl stop ${SERVICE_NAME}"

@@ -42,7 +42,7 @@ The installer will:
 4. Write `/etc/systemd/system/pawpad.service`
 5. Enable and start the service
 
-PawPad will be available at **http://localhost:5000**.
+PawPad will be available at **http://localhost:5300**.
 
 > **Note:** If `python3-venv` is not installed, the installer will tell you.
 > Install it with: `apt install python3-venv` (Debian/Ubuntu)
@@ -70,7 +70,7 @@ export PAWPAD_SECRET="replace-with-a-long-random-string"
 python3 app.py
 ```
 
-Open **http://localhost:5000** in your browser.
+Open **http://localhost:5300** in your browser.
 
 To stop, press `Ctrl+C`. To reactivate the virtualenv in a new shell:
 ```bash
