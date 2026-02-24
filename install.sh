@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # ══════════════════════════════════════════════════════
 #  PawPad Installer
-#  Creates and starts a systemd service for PawPad.
-#  Run as root:  sudo bash install.sh
+#  Creates a virtualenv, installs deps, and starts a
+#  systemd service for PawPad.
+#  Run as root from wherever PawPad lives:
+#    sudo bash install.sh
 # ══════════════════════════════════════════════════════
 
 set -e
@@ -41,28 +43,39 @@ PYTHON3="$(command -v python3 || true)"
 [[ -z "$PYTHON3" ]] && error "python3 not found. Install it first: apt install python3"
 info "Python: $PYTHON3 ($($PYTHON3 --version 2>&1))"
 
-# ── Detect pip ────────────────────────────────────────
-PIP3="$(command -v pip3 || true)"
-if [[ -z "$PIP3" ]]; then
-    # Try python3 -m pip as fallback
-    $PYTHON3 -m pip --version &>/dev/null && PIP3="$PYTHON3 -m pip" || \
-        error "pip3 not found. Install it: apt install python3-pip"
+# ── Ensure python3-venv is available ──────────────────
+if ! $PYTHON3 -m venv --help &>/dev/null; then
+    error "python3-venv not found. Install it first: apt install python3-venv"
 fi
-info "pip: $PIP3"
 
-# ── Install Python dependencies ───────────────────────
-info "Installing Python dependencies..."
-$PIP3 install -r "$INSTALL_DIR/requirements.txt" --quiet
+# ── Create virtualenv ─────────────────────────────────
+VENV_DIR="$INSTALL_DIR/venv"
+if [[ -d "$VENV_DIR" ]]; then
+    info "Virtualenv already exists: $VENV_DIR"
+else
+    info "Creating virtualenv: $VENV_DIR"
+    $PYTHON3 -m venv "$VENV_DIR"
+fi
+VENV_PYTHON="$VENV_DIR/bin/python3"
+VENV_PIP="$VENV_DIR/bin/pip"
+
+# ── Install Python dependencies into venv ─────────────
+info "Installing Python dependencies into venv..."
+"$VENV_PIP" install --upgrade pip --quiet
+"$VENV_PIP" install -r "$INSTALL_DIR/requirements.txt" --quiet
 info "Dependencies installed."
+
+# ── Fix venv ownership so the service user can read it ─
+APP_GROUP="$(id -gn "$APP_USER" 2>/dev/null || echo "$APP_USER")"
+chown -R "$APP_USER":"$APP_GROUP" "$VENV_DIR" 2>/dev/null || true
 
 # ── Create instance directory ─────────────────────────
 mkdir -p "$INSTALL_DIR/instance"
-chown "$APP_USER":"$(id -gn "$APP_USER" 2>/dev/null || echo "$APP_USER")" \
-      "$INSTALL_DIR/instance" 2>/dev/null || true
+chown "$APP_USER":"$APP_GROUP" "$INSTALL_DIR/instance" 2>/dev/null || true
 info "Instance directory ready: $INSTALL_DIR/instance"
 
 # ── Generate a secret key ─────────────────────────────
-SECRET=$($PYTHON3 -c "import secrets; print(secrets.token_hex(32))")
+SECRET=$("$VENV_PYTHON" -c "import secrets; print(secrets.token_hex(32))")
 info "Generated PAWPAD_SECRET."
 
 # ── Write systemd service file ────────────────────────
@@ -77,7 +90,7 @@ Type=simple
 User=${APP_USER}
 WorkingDirectory=${INSTALL_DIR}
 Environment=PAWPAD_SECRET=${SECRET}
-ExecStart=${PYTHON3} ${INSTALL_DIR}/app.py
+ExecStart=${VENV_PYTHON} ${INSTALL_DIR}/app.py
 Restart=always
 RestartSec=5
 StandardOutput=journal
