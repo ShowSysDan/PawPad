@@ -22,7 +22,7 @@ SESSION_DAYS = 30
 SETTINGS_PIN = '999999'
 DB_PATH      = os.path.join(os.path.dirname(__file__), 'instance', 'pawpad.db')
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder='.')
 app.secret_key = os.environ.get('PAWPAD_SECRET', 'pawpad-labrador-secret-change-in-prod')
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DB_PATH}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
