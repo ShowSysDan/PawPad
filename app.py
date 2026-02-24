@@ -356,6 +356,7 @@ def add_task():
     except: pass
 
     errs = save_attachments(task, files, b64_list)
+    for e in errs: plog(f"Attachment warning (task #{task.id}): {e}")
     db.session.commit()
     plog(f"User #{user.id} added task #{task.id} w/{len(task.attachments)} attachments")
     return redirect(url_for('tasks', sort=request.args.get('sort','date_desc'),
@@ -479,6 +480,14 @@ def admin():
     purge_count = len(purgeable)
     purge_size  = sum(a.size for a in purgeable)
 
+    # ── All-closed purge eligibility (no time restriction) ────────
+    all_purgeable = (Attachment.query
+                     .join(Task)
+                     .filter(Task.status == 'done')
+                     .all())
+    all_purge_count = len(all_purgeable)
+    all_purge_size  = sum(a.size for a in all_purgeable)
+
     # ── Per-user breakdown ────────────────────────────────────
     user_data = []
     for u in all_users:
@@ -515,15 +524,18 @@ def admin():
         })
 
     stats = {
-        'user_count':        len(all_users),
-        'task_count':        len(all_tasks),
-        'open_count':        open_count,
-        'done_count':        done_count,
-        'attach_count':      len(all_attach),
-        'attach_size':       _human_bytes(total_attach_size),
-        'purge_count':       purge_count,
-        'purge_size':        _human_bytes(purge_size),
-        'purge_size_raw':    purge_size,
+        'user_count':           len(all_users),
+        'task_count':           len(all_tasks),
+        'open_count':           open_count,
+        'done_count':           done_count,
+        'attach_count':         len(all_attach),
+        'attach_size':          _human_bytes(total_attach_size),
+        'purge_count':          purge_count,
+        'purge_size':           _human_bytes(purge_size),
+        'purge_size_raw':       purge_size,
+        'all_purge_count':      all_purge_count,
+        'all_purge_size':       _human_bytes(all_purge_size),
+        'all_purge_size_raw':   all_purge_size,
     }
     plog("Admin panel viewed")
     return render_template('index.html', page='admin',
@@ -547,6 +559,20 @@ def purge_attachments():
     db.session.commit()
 
     plog(f"Admin purged {count} attachments ({_human_bytes(size)}) from tasks completed >7 days ago")
+    return jsonify({'ok': True, 'count': count, 'size': _human_bytes(size)})
+
+@app.route('/admin/purge_closed_attachments', methods=['POST'])
+def purge_closed_attachments():
+    """Purge ALL attachments from done tasks — no time restriction."""
+    redir = require_settings()
+    if redir: return redir
+    items = Attachment.query.join(Task).filter(Task.status == 'done').all()
+    count = len(items)
+    size  = sum(a.size for a in items)
+    for a in items:
+        db.session.delete(a)
+    db.session.commit()
+    plog(f"Admin purged {count} attachments ({_human_bytes(size)}) from ALL done tasks")
     return jsonify({'ok': True, 'count': count, 'size': _human_bytes(size)})
 
 @app.route('/admin/task/<int:tid>/edit', methods=['POST'])
@@ -596,7 +622,8 @@ def admin_serve_attachment(aid):
 
 @app.route('/settings', methods=['GET','POST'])
 def settings():
-    if not session.get('is_settings'): return redirect(url_for('login'))
+    redir = require_settings()
+    if redir: return redir
     msg = None
     if request.method == 'POST':
         for k in ['syslog_enabled','backup_enabled','backup_hourly_enabled','backup_daily_enabled']:

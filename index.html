@@ -673,7 +673,7 @@ const UPLOAD_MAX_MB = {{ upload_max_mb | int }};
 ═══════════════════════════════════════════════════ #}
 {% elif page == 'admin' %}
 <div class="settings-wrap" style="padding:2rem 1rem;">
-<div class="settings-card" style="max-width:900px;">
+<div class="settings-card" style="max-width:960px;">
 
   <div class="settings-head">
     <a href="/settings" class="btn btn-ghost" style="padding:6px 12px;">← Settings</a>
@@ -691,93 +691,252 @@ const UPLOAD_MAX_MB = {{ upload_max_mb | int }};
     {% endfor %}
   </div>
 
-  <!-- Purge Section -->
-  <div style="background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:16px;margin-bottom:1.5rem;">
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-      <div style="flex:1;min-width:200px;">
-        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;">Purge Old Attachment Files</div>
-        <div style="font-size:12px;color:var(--muted);line-height:1.7;">
-          Deletes all file attachments from tasks that have been <strong style="color:var(--text);">marked done for more than 7 days</strong>.
-          Tasks and their notes are kept — only attached files are removed.
-          The 7-day buffer means accidentally closed tasks can still be reopened without losing files.
+  <!-- Tab Navigation -->
+  <div style="display:flex;gap:4px;border-bottom:1px solid var(--bord);margin-bottom:1.5rem;">
+    <button class="admin-tab-btn" data-tab="overview" onclick="adminTab('overview')"
+            style="padding:8px 18px;font-size:13px;font-weight:600;background:none;border:none;border-bottom:2px solid var(--accent);color:var(--accent);cursor:pointer;margin-bottom:-1px;">Overview</button>
+    <button class="admin-tab-btn" data-tab="tasks" onclick="adminTab('tasks')"
+            style="padding:8px 18px;font-size:13px;font-weight:600;background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;margin-bottom:-1px;">All Tasks</button>
+    <button class="admin-tab-btn" data-tab="attachments" onclick="adminTab('attachments')"
+            style="padding:8px 18px;font-size:13px;font-weight:600;background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;margin-bottom:-1px;">Attachments</button>
+  </div>
+
+  <!-- ══════════ TAB: OVERVIEW ══════════ -->
+  <div class="admin-tab-content" id="adminTab_overview">
+
+    <!-- Purge Old (>7 days) Section -->
+    <div style="background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:16px;margin-bottom:1.5rem;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div style="flex:1;min-width:200px;">
+          <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;">Purge Old Attachment Files</div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.7;">
+            Deletes all file attachments from tasks that have been <strong style="color:var(--text);">marked done for more than 7 days</strong>.
+            Tasks and their notes are kept — only attached files are removed.
+            The 7-day buffer means accidentally closed tasks can still be reopened without losing files.
+          </div>
+          <div style="margin-top:10px;font-size:13px;">
+            Eligible now: <strong style="color:{% if stats.purge_count > 0 %}var(--p-high){% else %}var(--text){% endif %};">
+            {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }} · {{ stats.purge_size }}</strong>
+          </div>
         </div>
-        <div style="margin-top:10px;font-size:13px;">
-          Eligible now: <strong style="color:{% if stats.purge_count > 0 %}var(--p-high){% else %}var(--text){% endif %};">
+        <button id="purgeBtn" class="btn btn-ghost"
+                style="border-color:var(--p-urg);color:var(--p-urg);flex-shrink:0;align-self:center;"
+                onclick="doPurge()"
+                {% if stats.purge_count == 0 %}disabled{% endif %}>
+          🗑 Purge {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }}
+        </button>
+      </div>
+      <div id="purgeResult" style="display:none;margin-top:12px;" class="alert alert-ok"></div>
+    </div>
+
+    <!-- User / Task Accordion -->
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      {% for u in user_data %}
+      <details {% if loop.first %}open{% endif %} style="border:1px solid var(--bord);border-radius:var(--r-sm);overflow:hidden;">
+        <summary style="cursor:pointer;padding:12px 16px;background:var(--surf2);display:flex;align-items:center;gap:10px;list-style:none;user-select:none;">
+          <span style="font-size:13px;font-weight:600;color:var(--accent);">User #{{ u.id }}</span>
+          <span style="font-size:12px;color:var(--muted);">joined {{ u.created }}</span>
+          <span style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="chip chip-date">{{ u.open_count }} open</span>
+            <span class="chip chip-date">{{ u.done_count }} done</span>
+            {% if u.att_count %}<span class="chip chip-date">📎 {{ u.att_count }} · {{ u.att_size }}</span>{% endif %}
+          </span>
+        </summary>
+
+        <div>
+          {% if not u.tasks %}
+          <div style="padding:16px;color:var(--muted);font-size:13px;">No tasks yet.</div>
+          {% else %}
+          {% for t in u.tasks %}
+          <div id="atr{{ t.id }}" style="padding:10px 14px;display:flex;align-items:flex-start;gap:10px;border-top:1px solid var(--bord);background:{% if t.status=='done' %}rgba(0,0,0,.12){% else %}var(--surf){% endif %};">
+
+            <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
+                    onclick="adminToggleStatus({{ t.id }}, this)">
+              {{ '✓ Done' if t.status=='done' else '◯ Open' }}
+            </button>
+
+            <div style="flex:1;min-width:0;cursor:pointer;" onclick="adminOpenEdit({{ t.id }})">
+              <div style="font-size:13px;line-height:1.5;margin-bottom:5px;word-break:break-word;white-space:pre-wrap;
+                          color:{% if t.status=='done' %}var(--muted){% else %}var(--text){% endif %};
+                          {% if t.status=='done' %}text-decoration:line-through;{% endif %}">{{ t.note or '(no note)' }}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+                {% if t.requester %}<span class="chip chip-who">{{ t.requester }}</span>{% endif %}
+                {% if t.priority and t.priority != 'none' %}<span class="chip chip-{{ 'norm' if t.priority=='normal' else t.priority[:3] }}">{{ t.priority }}</span>{% endif %}
+                <span class="chip chip-date">{{ t.created }}</span>
+                {% if t.att_count %}<span class="chip chip-date">📎 {{ t.att_count }} · {{ t.att_size }}</span>{% endif %}
+              </div>
+              {% if t.atts %}
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;">
+                {% for a in t.atts %}
+                {% if a.is_image %}
+                <div class="att-thumb" onclick="event.stopPropagation();lightbox('/admin/attach/{{ a.id }}')" title="{{ a.filename }}">
+                  <img src="/admin/attach/{{ a.id }}" loading="lazy"/>
+                </div>
+                {% else %}
+                <a class="att-file" href="/admin/attach/{{ a.id }}" download="{{ a.filename }}" onclick="event.stopPropagation()">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 0h8l4 4v12H0V0h4zm7 1v4h4L11 1zM2 14h12V6H9V2H2v12z"/></svg>{{ a.filename }}
+                </a>
+                {% endif %}
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+
+            <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
+                    onclick="adminOpenEdit({{ t.id }})">Edit</button>
+          </div>
+          {% endfor %}
+          {% endif %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+
+  </div>{# end overview tab #}
+
+  <!-- ══════════ TAB: ALL TASKS ══════════ -->
+  <div class="admin-tab-content" id="adminTab_tasks" style="display:none;">
+
+    <!-- Filter bar -->
+    <div style="display:flex;gap:6px;margin-bottom:1rem;flex-wrap:wrap;">
+      <button class="btn btn-ghost at-filter active-filter" data-status="all"
+              onclick="filterAdminTasks('all')" style="padding:5px 14px;font-size:12px;">All</button>
+      <button class="btn btn-ghost at-filter" data-status="open"
+              onclick="filterAdminTasks('open')" style="padding:5px 14px;font-size:12px;">Open</button>
+      <button class="btn btn-ghost at-filter" data-status="done"
+              onclick="filterAdminTasks('done')" style="padding:5px 14px;font-size:12px;">Done</button>
+      <span id="atCount" style="margin-left:auto;font-size:12px;color:var(--muted);align-self:center;"></span>
+    </div>
+
+    <!-- Flat task list -->
+    <div style="display:flex;flex-direction:column;gap:4px;" id="allTasksList">
+      {% set ns = namespace(total=0) %}
+      {% for u in user_data %}{% for t in u.tasks %}{% set ns.total = ns.total + 1 %}
+      <div class="at-row" data-status="{{ t.status }}" data-tid="{{ t.id }}"
+           style="padding:10px 14px;display:flex;align-items:flex-start;gap:10px;border:1px solid var(--bord);border-radius:var(--r-sm);background:{% if t.status=='done' %}rgba(0,0,0,.12){% else %}var(--surf2){% endif %};">
+
+        <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
+                onclick="adminToggleStatus({{ t.id }}, this)">
+          {{ '✓ Done' if t.status=='done' else '◯ Open' }}
+        </button>
+
+        <div style="flex:1;min-width:0;cursor:pointer;" onclick="adminOpenEdit({{ t.id }})">
+          <div style="font-size:13px;line-height:1.5;margin-bottom:4px;word-break:break-word;
+                      color:{% if t.status=='done' %}var(--muted){% else %}var(--text){% endif %};
+                      {% if t.status=='done' %}text-decoration:line-through;{% endif %}">{{ (t.note or '(no note)') | truncate(120) }}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+            <span class="chip chip-date" style="background:rgba(232,164,74,.12);color:var(--accent);">User #{{ u.id }}</span>
+            {% if t.requester %}<span class="chip chip-who">{{ t.requester }}</span>{% endif %}
+            {% if t.priority and t.priority != 'none' %}<span class="chip chip-{{ 'norm' if t.priority=='normal' else t.priority[:3] }}">{{ t.priority }}</span>{% endif %}
+            <span class="chip chip-date">{{ t.created }}</span>
+            {% if t.att_count %}<span class="chip chip-date">📎 {{ t.att_count }} · {{ t.att_size }}</span>{% endif %}
+          </div>
+        </div>
+
+        <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
+                onclick="adminOpenEdit({{ t.id }})">Edit</button>
+      </div>
+      {% endfor %}{% endfor %}
+    </div>
+    {% if not user_data or stats.task_count == 0 %}
+    <div style="padding:24px;text-align:center;color:var(--muted);font-size:13px;">No tasks yet.</div>
+    {% endif %}
+
+  </div>{# end all tasks tab #}
+
+  <!-- ══════════ TAB: ATTACHMENTS ══════════ -->
+  <div class="admin-tab-content" id="adminTab_attachments" style="display:none;">
+
+    <!-- Purge action row -->
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:1.25rem;">
+
+      <!-- Purge ALL closed -->
+      <div style="flex:1;min-width:220px;background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:14px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">Delete All Attachments on Closed Tasks</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px;">
+          Removes attachments from <strong style="color:var(--text);">every done task</strong>, regardless of age.
+          Use when you're confident closed tasks no longer need their files.
+        </div>
+        <div style="font-size:13px;margin-bottom:10px;">
+          Eligible: <strong style="color:{% if stats.all_purge_count > 0 %}var(--p-high){% else %}var(--text){% endif %};">
+          {{ stats.all_purge_count }} file{{ 's' if stats.all_purge_count != 1 }} · {{ stats.all_purge_size }}</strong>
+        </div>
+        <button id="purgeAllBtn" class="btn btn-ghost"
+                style="border-color:var(--p-urg);color:var(--p-urg);"
+                onclick="doPurgeAll()"
+                {% if stats.all_purge_count == 0 %}disabled{% endif %}>
+          🗑 Delete All Closed Attachments
+        </button>
+        <div id="purgeAllResult" style="display:none;margin-top:10px;" class="alert alert-ok"></div>
+      </div>
+
+      <!-- Purge >7 days (compact) -->
+      <div style="min-width:200px;background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r-sm);padding:14px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">Purge Closed &gt;7 Days</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px;">
+          Safer purge with a 7-day grace period for recently-closed tasks.
+        </div>
+        <div style="font-size:13px;margin-bottom:10px;">
+          Eligible: <strong style="color:{% if stats.purge_count > 0 %}var(--p-high){% else %}var(--text){% endif %};">
           {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }} · {{ stats.purge_size }}</strong>
         </div>
+        <button id="purgeBtnAtt" class="btn btn-ghost"
+                style="border-color:var(--p-urg);color:var(--p-urg);"
+                onclick="doPurge('purgeBtnAtt','purgeResultAtt')"
+                {% if stats.purge_count == 0 %}disabled{% endif %}>
+          🗑 Purge {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }}
+        </button>
+        <div id="purgeResultAtt" style="display:none;margin-top:10px;" class="alert alert-ok"></div>
       </div>
-      <button id="purgeBtn" class="btn btn-ghost"
-              style="border-color:var(--p-urg);color:var(--p-urg);flex-shrink:0;align-self:center;"
-              onclick="doPurge()"
-              {% if stats.purge_count == 0 %}disabled{% endif %}>
-        🗑 Purge {{ stats.purge_count }} file{{ 's' if stats.purge_count != 1 }}
-      </button>
+
     </div>
-    <div id="purgeResult" style="display:none;margin-top:12px;" class="alert alert-ok"></div>
-  </div>
 
-  <!-- User / Task Accordion -->
-  <div style="display:flex;flex-direction:column;gap:10px;">
-    {% for u in user_data %}
-    <details {% if loop.first %}open{% endif %} style="border:1px solid var(--bord);border-radius:var(--r-sm);overflow:hidden;">
-      <summary style="cursor:pointer;padding:12px 16px;background:var(--surf2);display:flex;align-items:center;gap:10px;list-style:none;user-select:none;">
-        <span style="font-size:13px;font-weight:600;color:var(--accent);">User #{{ u.id }}</span>
-        <span style="font-size:12px;color:var(--muted);">joined {{ u.created }}</span>
-        <span style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <span class="chip chip-date">{{ u.open_count }} open</span>
-          <span class="chip chip-date">{{ u.done_count }} done</span>
-          {% if u.att_count %}<span class="chip chip-date">📎 {{ u.att_count }} · {{ u.att_size }}</span>{% endif %}
-        </span>
-      </summary>
+    <!-- Attachment list -->
+    {% set has_attachments = namespace(found=false) %}
+    {% for u in user_data %}{% for t in u.tasks %}{% if t.atts %}{% set has_attachments.found = true %}{% endif %}{% endfor %}{% endfor %}
 
-      <div>
-        {% if not u.tasks %}
-        <div style="padding:16px;color:var(--muted);font-size:13px;">No tasks yet.</div>
-        {% else %}
-        {% for t in u.tasks %}
-        <div id="atr{{ t.id }}" style="padding:10px 14px;display:flex;align-items:flex-start;gap:10px;border-top:1px solid var(--bord);background:{% if t.status=='done' %}rgba(0,0,0,.12){% else %}var(--surf){% endif %};">
+    {% if not has_attachments.found %}
+    <div style="padding:24px;text-align:center;color:var(--muted);font-size:13px;">No attachments in the system.</div>
+    {% else %}
+    <div style="display:flex;flex-direction:column;gap:4px;" id="attListContainer">
+      {% for u in user_data %}{% for t in u.tasks %}{% for a in t.atts %}
+      <div id="attrow{{ a.id }}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--bord);border-radius:var(--r-sm);background:{% if t.status=='done' %}rgba(0,0,0,.12){% else %}var(--surf2){% endif %};">
 
-          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
-                  onclick="adminToggleStatus({{ t.id }}, this)">
-            {{ '✓ Done' if t.status=='done' else '◯ Open' }}
-          </button>
-
-          <div style="flex:1;min-width:0;cursor:pointer;" onclick="adminOpenEdit({{ t.id }})">
-            <div style="font-size:13px;line-height:1.5;margin-bottom:5px;word-break:break-word;white-space:pre-wrap;
-                        color:{% if t.status=='done' %}var(--muted){% else %}var(--text){% endif %};
-                        {% if t.status=='done' %}text-decoration:line-through;{% endif %}">{{ t.note or '(no note)' }}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
-              {% if t.requester %}<span class="chip chip-who">{{ t.requester }}</span>{% endif %}
-              {% if t.priority and t.priority != 'none' %}<span class="chip chip-{{ 'norm' if t.priority=='normal' else t.priority[:3] }}">{{ t.priority }}</span>{% endif %}
-              <span class="chip chip-date">{{ t.created }}</span>
-              {% if t.att_count %}<span class="chip chip-date">📎 {{ t.att_count }} · {{ t.att_size }}</span>{% endif %}
-            </div>
-            {% if t.atts %}
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;">
-              {% for a in t.atts %}
-              {% if a.is_image %}
-              <div class="att-thumb" onclick="event.stopPropagation();lightbox('/admin/attach/{{ a.id }}')" title="{{ a.filename }}">
-                <img src="/admin/attach/{{ a.id }}" loading="lazy"/>
-              </div>
-              {% else %}
-              <a class="att-file" href="/admin/attach/{{ a.id }}" download="{{ a.filename }}" onclick="event.stopPropagation()">
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 0h8l4 4v12H0V0h4zm7 1v4h4L11 1zM2 14h12V6H9V2H2v12z"/></svg>{{ a.filename }}
-              </a>
-              {% endif %}
-              {% endfor %}
-            </div>
-            {% endif %}
-          </div>
-
-          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;margin-top:1px;"
-                  onclick="adminOpenEdit({{ t.id }})">Edit</button>
+        <!-- Thumbnail or file icon -->
+        {% if a.is_image %}
+        <div class="att-thumb" style="flex-shrink:0;" onclick="lightbox('/admin/attach/{{ a.id }}')" title="{{ a.filename }}">
+          <img src="/admin/attach/{{ a.id }}" loading="lazy"/>
         </div>
-        {% endfor %}
+        {% else %}
+        <div style="flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--surf);border-radius:4px;border:1px solid var(--bord);">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="var(--muted)"><path d="M4 0h8l4 4v12H0V0h4zm7 1v4h4L11 1zM2 14h12V6H9V2H2v12z"/></svg>
+        </div>
         {% endif %}
+
+        <!-- Info -->
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            <a href="/admin/attach/{{ a.id }}" download="{{ a.filename }}" style="color:var(--text);text-decoration:none;"
+               onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text)'">{{ a.filename }}</a>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:3px;align-items:center;">
+            <span class="chip chip-date">{{ a.size }}</span>
+            <span class="chip chip-date" style="background:rgba(232,164,74,.12);color:var(--accent);">User #{{ u.id }}</span>
+            <span class="chip chip-date" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+                  title="{{ t.note or '(no note)' }}">Task #{{ t.id }}: {{ (t.note or '(no note)') | truncate(40) }}</span>
+            {% if t.status == 'done' %}<span class="chip chip-date" style="color:var(--muted);">✓ done</span>{% else %}<span class="chip chip-date" style="color:var(--accent);">open</span>{% endif %}
+          </div>
+        </div>
+
+        <!-- Delete button -->
+        <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;flex-shrink:0;border-color:var(--p-urg);color:var(--p-urg);"
+                onclick="adminDeleteAttachment({{ a.id }}, this)">Delete</button>
       </div>
-    </details>
-    {% endfor %}
-  </div>
+      {% endfor %}{% endfor %}{% endfor %}
+    </div>
+    {% endif %}
+
+  </div>{# end attachments tab #}
 
 </div>
 </div>

@@ -597,8 +597,44 @@ function closeLightbox() {
    ADMIN PANEL JS
 ══════════════════════════════════════════════════════════════ */
 
-function doPurge() {
-  const btn = document.getElementById('purgeBtn');
+/* adminTab — switch between Overview / All Tasks / Attachments */
+function adminTab(name) {
+  document.querySelectorAll('.admin-tab-content').forEach(el => { el.style.display = 'none'; });
+  document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+    const active = btn.dataset.tab === name;
+    btn.style.color = active ? 'var(--accent)' : 'var(--muted)';
+    btn.style.borderBottomColor = active ? 'var(--accent)' : 'transparent';
+  });
+  const tab = document.getElementById('adminTab_' + name);
+  if (tab) tab.style.display = '';
+  if (name === 'tasks') updateAtCount();
+}
+
+/* filterAdminTasks — show/hide rows in the All Tasks tab */
+function filterAdminTasks(status) {
+  document.querySelectorAll('.at-filter').forEach(btn => {
+    const active = btn.dataset.status === status;
+    btn.style.background = active ? 'var(--accent)' : '';
+    btn.style.color = active ? '#111' : '';
+    btn.style.borderColor = active ? 'var(--accent)' : '';
+  });
+  document.querySelectorAll('.at-row').forEach(row => {
+    row.style.display = (status === 'all' || row.dataset.status === status) ? '' : 'none';
+  });
+  updateAtCount();
+}
+
+function updateAtCount() {
+  const visible = document.querySelectorAll('.at-row:not([style*="display: none"])').length;
+  const el = document.getElementById('atCount');
+  if (el) el.textContent = `${visible} task${visible !== 1 ? 's' : ''}`;
+}
+
+/* doPurge — delete attachments from tasks closed >7 days (btnId/resultId optional for Attachments tab) */
+function doPurge(btnId, resultId) {
+  btnId    = btnId    || 'purgeBtn';
+  resultId = resultId || 'purgeResult';
+  const btn = document.getElementById(btnId);
   if (!btn || btn.disabled) return;
   if (!confirm('Delete all attachments from tasks completed more than 7 days ago?\n\nTasks and their notes are kept. This cannot be undone.')) return;
 
@@ -608,12 +644,11 @@ function doPurge() {
   fetch('/admin/purge_attachments', { method: 'POST' })
     .then(r => r.json())
     .then(data => {
-      const box = document.getElementById('purgeResult');
+      const box = document.getElementById(resultId);
       if (data.ok) {
-        box.style.display = '';
-        box.textContent = data.count > 0
+        if (box) { box.style.display = ''; box.textContent = data.count > 0
           ? `✓ Purged ${data.count} file${data.count!==1?'s':''} (${data.size} freed). Reload to refresh counts.`
-          : '✓ Nothing to purge — all clear.';
+          : '✓ Nothing to purge — all clear.'; }
         btn.textContent = '✓ Done';
         // Dim attachment chips on rows that just got purged (rough visual feedback)
         document.querySelectorAll('[id^="atr"]').forEach(row => {
@@ -715,5 +750,78 @@ function adminToggleStatus(tid, btn) {
         }
         row.style.background = newStatus==='done' ? 'rgba(0,0,0,.12)' : 'var(--surf)';
       }
+      // Sync matching row in All Tasks tab
+      const atRow = document.querySelector(`#allTasksList .at-row[data-tid="${tid}"]`);
+      if (atRow) {
+        atRow.dataset.status = newStatus;
+        atRow.style.background = newStatus==='done' ? 'rgba(0,0,0,.12)' : 'var(--surf2)';
+        const noteEl = atRow.querySelector('div[style*="word-break"]');
+        if (noteEl) {
+          noteEl.style.textDecoration = newStatus==='done' ? 'line-through' : '';
+          noteEl.style.color = newStatus==='done' ? 'var(--muted)' : 'var(--text)';
+        }
+        const statusBtn = atRow.querySelector('.btn-ghost');
+        if (statusBtn) statusBtn.textContent = newStatus === 'done' ? '✓ Done' : '◯ Open';
+      }
     });
+}
+
+/* doPurgeAll — delete ALL attachments from every done task (no time limit) */
+function doPurgeAll() {
+  const btn = document.getElementById('purgeAllBtn');
+  if (!btn || btn.disabled) return;
+  if (!confirm('Delete ALL attachments from EVERY closed task?\n\nThis removes files regardless of when the task was closed. Tasks and notes are kept. This cannot be undone.')) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Purging…';
+
+  fetch('/admin/purge_closed_attachments', { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      const box = document.getElementById('purgeAllResult');
+      if (data.ok) {
+        if (box) {
+          box.style.display = '';
+          box.textContent = data.count > 0
+            ? `✓ Deleted ${data.count} file${data.count!==1?'s':''} (${data.size} freed). Reload to refresh counts.`
+            : '✓ No attachments on closed tasks — all clear.';
+        }
+        btn.textContent = '✓ Done';
+        // Fade out attachment rows belonging to done tasks in the Attachments tab
+        document.querySelectorAll('#attListContainer > div').forEach(row => {
+          if (row.querySelector('.chip[style*="muted"]')) {
+            row.style.transition = 'opacity .4s';
+            row.style.opacity = '0.25';
+            row.style.pointerEvents = 'none';
+          }
+        });
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Retry';
+      }
+    })
+    .catch(() => { btn.disabled = false; btn.textContent = 'Error — retry'; });
+}
+
+/* adminDeleteAttachment — delete a single attachment from the Attachments tab */
+function adminDeleteAttachment(aid, btn) {
+  if (!confirm('Delete this attachment? This cannot be undone.')) return;
+  btn.disabled = true;
+  btn.textContent = '…';
+  fetch(`/admin/attach/${aid}/delete`, { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.ok) {
+        const row = document.getElementById('attrow' + aid);
+        if (row) {
+          row.style.transition = 'opacity .3s';
+          row.style.opacity = '0';
+          setTimeout(() => row.remove(), 320);
+        }
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Delete';
+      }
+    })
+    .catch(() => { btn.disabled = false; btn.textContent = 'Delete'; });
 }
