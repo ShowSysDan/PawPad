@@ -285,18 +285,27 @@
 </head>
 <body>
 
-{# ── Dog SVG macro ────────────────────────────────────────────── #}
+{# ── Logo SVG macro — paw print with sitting dog silhouette ────── #}
 {% macro dog_svg(size, bg) %}
 <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 52 52" fill="none">
-  <circle cx="26" cy="24" r="16" fill="{{ bg }}" stroke="#e8a44a" stroke-width="2"/>
-  <ellipse cx="13" cy="16" rx="6" ry="9" fill="#e8a44a" transform="rotate(-15 13 16)"/>
-  <ellipse cx="39" cy="16" rx="6" ry="9" fill="#e8a44a" transform="rotate(15 39 16)"/>
-  <ellipse cx="13" cy="16" rx="4" ry="6.5" fill="#c47d22" transform="rotate(-15 13 16)"/>
-  <ellipse cx="39" cy="16" rx="4" ry="6.5" fill="#c47d22" transform="rotate(15 39 16)"/>
-  <circle cx="21" cy="22" r="2.5" fill="#e0e0e0"/><circle cx="31" cy="22" r="2.5" fill="#e0e0e0"/>
-  <circle cx="21.8" cy="21.2" r="1" fill="#111"/><circle cx="31.8" cy="21.2" r="1" fill="#111"/>
-  <ellipse cx="26" cy="28" rx="3.5" ry="2.5" fill="#111"/>
-  <path d="M23 30.5 Q26 33 29 30.5" stroke="#e0e0e0" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <!-- Paw print: four toe pads -->
+  <ellipse cx="11"  cy="22" rx="5"   ry="6.5" fill="#e8a44a" transform="rotate(-18 11 22)"/>
+  <ellipse cx="20"  cy="15" rx="5"   ry="6.5" fill="#e8a44a" transform="rotate(-6  20 15)"/>
+  <ellipse cx="32"  cy="15" rx="5"   ry="6.5" fill="#e8a44a" transform="rotate( 6  32 15)"/>
+  <ellipse cx="41"  cy="22" rx="5"   ry="6.5" fill="#e8a44a" transform="rotate( 18 41 22)"/>
+  <!-- Paw print: main central pad -->
+  <ellipse cx="26" cy="37" rx="13" ry="11" fill="#e8a44a"/>
+  <!-- Dog silhouette (dark) centered on main pad -->
+  <!-- Floppy left ear -->
+  <ellipse cx="20" cy="31" rx="3" ry="5" fill="{{ bg }}" transform="rotate(-12 20 31)"/>
+  <!-- Floppy right ear -->
+  <ellipse cx="32" cy="31" rx="3" ry="5" fill="{{ bg }}" transform="rotate( 12 32 31)"/>
+  <!-- Head (drawn after ears so it overlaps them cleanly) -->
+  <circle cx="26" cy="30" r="5.5" fill="{{ bg }}"/>
+  <!-- Body -->
+  <ellipse cx="26" cy="41" rx="7" ry="4.5" fill="{{ bg }}"/>
+  <!-- Neck join -->
+  <rect x="22" y="34" width="8" height="8" fill="{{ bg }}" rx="1"/>
 </svg>
 {% endmacro %}
 
@@ -330,7 +339,6 @@
 
   <header class="header">
     <div class="header-left">
-      {{ dog_svg(26,'#1e1e1e') }}
       <span class="header-name">PawPad</span>
     </div>
     <div class="header-right">
