@@ -20,26 +20,32 @@ A self-hosted, PIN-based task manager with file attachments, dark theme, rolling
 ## Requirements
 
 - Python 3.8 or later
-- pip3
+- `python3-venv` (for virtual environment support)
 - Linux with systemd (for the installer; manual run works on any OS)
 
 ---
 
 ## Quick Install (systemd service)
 
+Clone the repo to wherever you want PawPad to live, then run the installer from that directory:
+
 ```bash
-git clone <repo-url> /opt/pawpad
-cd /opt/pawpad
+git clone <repo-url> ~/pawpad      # or any path you prefer
+cd ~/pawpad
 sudo bash install.sh
 ```
 
 The installer will:
-1. Install Python dependencies
-2. Generate a random secret key
-3. Write `/etc/systemd/system/pawpad.service`
-4. Enable and start the service
+1. Create a Python virtualenv at `venv/` inside the project directory
+2. Install dependencies into the virtualenv
+3. Generate a random secret key
+4. Write `/etc/systemd/system/pawpad.service`
+5. Enable and start the service
 
-PawPad will be available at **http://localhost:5000**.
+PawPad will be available at **http://localhost:5300**.
+
+> **Note:** If `python3-venv` is not installed, the installer will tell you.
+> Install it with: `apt install python3-venv` (Debian/Ubuntu)
 
 ---
 
@@ -50,17 +56,26 @@ PawPad will be available at **http://localhost:5000**.
 git clone <repo-url> pawpad
 cd pawpad
 
-# 2. Install dependencies
-pip3 install -r requirements.txt
+# 2. Create and activate a virtualenv
+python3 -m venv venv
+source venv/bin/activate
 
-# 3. (Optional) Set a secret key
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. (Optional) Set a secret key
 export PAWPAD_SECRET="replace-with-a-long-random-string"
 
-# 4. Run
+# 5. Run
 python3 app.py
 ```
 
-Open **http://localhost:5000** in your browser.
+Open **http://localhost:5300** in your browser.
+
+To stop, press `Ctrl+C`. To reactivate the virtualenv in a new shell:
+```bash
+source venv/bin/activate
+```
 
 ---
 
