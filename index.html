@@ -727,6 +727,8 @@ const UPLOAD_MAX_MB = {{ upload_max_mb | int }};
             <span class="chip chip-date">{{ u.open_count }} open</span>
             <span class="chip chip-date">{{ u.done_count }} done</span>
             {% if u.att_count %}<span class="chip chip-date">📎 {{ u.att_count }} · {{ u.att_size }}</span>{% endif %}
+            <button class="btn btn-ghost" style="padding:2px 9px;font-size:11px;"
+                    onclick="event.preventDefault();event.stopPropagation();adminResetPin({{ u.id }})">Reset PIN</button>
           </span>
         </summary>
 
@@ -964,6 +966,10 @@ const UPLOAD_MAX_MB = {{ upload_max_mb | int }};
           <option value="done">Done</option>
         </select>
       </div>
+      <div class="field">
+        <label class="label">Reassign to User</label>
+        <select id="adminReassign" class="select"></select>
+      </div>
       <div class="modal-foot">
         <button class="btn btn-ghost" onclick="closeAdminEdit()">Cancel</button>
         <button class="btn btn-primary" onclick="adminSaveEdit()">Save</button>
@@ -981,9 +987,12 @@ const UPLOAD_MAX_MB = {{ upload_max_mb | int }};
 <script>
 const ADMIN_TASKS = {
   {% for u in user_data %}{% for t in u.tasks %}
-  {{ t.id }}: { n: {{ t.note|tojson }}, w: {{ t.requester|tojson }}, p: {{ t.priority|tojson }}, s: {{ t.status|tojson }} },
+  {{ t.id }}: { n: {{ t.note|tojson }}, w: {{ t.requester|tojson }}, p: {{ t.priority|tojson }}, s: {{ t.status|tojson }}, uid: {{ u.id }} },
   {% endfor %}{% endfor %}
 };
+const ADMIN_USERS = [
+  {% for u in user_data %}{ id: {{ u.id }}, label: 'User #{{ u.id }} (joined {{ u.created }})' },{% endfor %}
+];
 </script>
 
 {% endif %}{# ─── end page checks ─── #}

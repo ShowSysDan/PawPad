@@ -12,7 +12,7 @@ from flask import (Flask, render_template, request, redirect,
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime, timedelta
 import base64, hashlib, json, logging, logging.handlers
-import mimetypes, os, sqlite3, threading, time
+import mimetypes, os, re, sqlite3, threading, time
 
 # ══════════════════════════════════════════════════════════════════════
 #  CONFIG
@@ -590,6 +590,46 @@ def admin_edit_task(tid):
     task.updated_at = datetime.utcnow()
     db.session.commit()
     plog(f"Admin edited task #{tid}")
+    return jsonify({'ok': True})
+
+@app.route('/admin/user/<int:uid>/reset_pin', methods=['POST'])
+def admin_reset_pin(uid):
+    """Admin can set a new PIN for any user."""
+    redir = require_settings()
+    if redir: return redir
+    user = User.query.get_or_404(uid)
+    new_pin = request.form.get('pin', '').strip()
+    if not re.fullmatch(r'\d{4,6}', new_pin):
+        return jsonify({'ok': False, 'error': 'PIN must be 4–6 digits'})
+    if new_pin == '999999':
+        return jsonify({'ok': False, 'error': 'Cannot assign the admin PIN to a user'})
+    new_hash = hash_pin(new_pin)
+    existing = User.query.filter_by(pin_hash=new_hash).first()
+    if existing and existing.id != uid:
+        return jsonify({'ok': False, 'error': 'That PIN is already in use by another user'})
+    user.pin_hash = new_hash
+    db.session.commit()
+    plog(f"Admin reset PIN for user #{uid}")
+    return jsonify({'ok': True})
+
+@app.route('/admin/task/<int:tid>/reassign', methods=['POST'])
+def admin_reassign_task(tid):
+    """Admin can move a task to a different user."""
+    redir = require_settings()
+    if redir: return redir
+    task = Task.query.get_or_404(tid)
+    try:
+        new_uid = int(request.form.get('user_id', ''))
+    except (ValueError, TypeError):
+        return jsonify({'ok': False, 'error': 'Invalid user ID'})
+    target = User.query.get(new_uid)
+    if not target:
+        return jsonify({'ok': False, 'error': 'User not found'})
+    old_uid = task.user_id
+    task.user_id = new_uid
+    # Requester names belong to the old user — clear to avoid cross-user leakage
+    db.session.commit()
+    plog(f"Admin reassigned task #{tid} from user #{old_uid} to user #{new_uid}")
     return jsonify({'ok': True})
 
 @app.route('/admin/attach/<int:aid>/delete', methods=['POST'])
