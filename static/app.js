@@ -674,6 +674,13 @@ function adminOpenEdit(tid) {
   document.getElementById('adminPri').value    = t.p || 'none';
   document.getElementById('adminStatus').value = t.s || 'open';
   document.getElementById('adminEditLabel').textContent = `#${tid}`;
+  // Populate reassign dropdown
+  const sel = document.getElementById('adminReassign');
+  if (sel && typeof ADMIN_USERS !== 'undefined') {
+    sel.innerHTML = ADMIN_USERS.map(u =>
+      `<option value="${u.id}"${u.id === t.uid ? ' selected' : ''}>${u.label}</option>`
+    ).join('');
+  }
   document.getElementById('adminBackdrop').classList.add('open');
   setTimeout(() => {
     const ta = document.getElementById('adminNote');
@@ -691,6 +698,9 @@ function adminSaveEdit() {
   const who    = document.getElementById('adminWho').value;
   const pri    = document.getElementById('adminPri').value;
   const status = document.getElementById('adminStatus').value;
+  const selEl  = document.getElementById('adminReassign');
+  const newUid = selEl ? parseInt(selEl.value) : null;
+  const oldUid = (typeof ADMIN_TASKS !== 'undefined' && ADMIN_TASKS[tid]) ? ADMIN_TASKS[tid].uid : null;
 
   const fd = new FormData();
   fd.append('note',      note);
@@ -698,35 +708,65 @@ function adminSaveEdit() {
   fd.append('priority',  pri);
   fd.append('status',    status);
 
-  fetch(`/admin/task/${tid}/edit`, { method: 'POST', body: fd })
+  const editPromise = fetch(`/admin/task/${tid}/edit`, { method: 'POST', body: fd }).then(r => r.json());
+
+  const reassignPromise = (newUid && newUid !== oldUid)
+    ? (() => { const rf = new FormData(); rf.append('user_id', newUid);
+               return fetch(`/admin/task/${tid}/reassign`, { method: 'POST', body: rf }).then(r => r.json()); })()
+    : Promise.resolve({ ok: true });
+
+  Promise.all([editPromise, reassignPromise]).then(([editData, reassignData]) => {
+    if (!editData.ok) return;
+    if (!reassignData.ok) { alert('Reassign failed: ' + (reassignData.error || 'Unknown error')); return; }
+    // Update local cache
+    if (typeof ADMIN_TASKS !== 'undefined' && ADMIN_TASKS[tid]) {
+      ADMIN_TASKS[tid] = { n: note, w: who, p: pri, s: status, uid: newUid || oldUid };
+    }
+    // If reassigned, remove the row from the current user's accordion and reload
+    if (newUid && newUid !== oldUid) {
+      const row = document.getElementById('atr' + tid);
+      if (row) row.remove();
+      closeAdminEdit();
+      return;
+    }
+    // Update the row in the DOM
+    const row = document.getElementById('atr' + tid);
+    if (row) {
+      const noteEl = row.querySelector('div[style*="word-break"]');
+      if (noteEl) {
+        noteEl.textContent = note || '(no note)';
+        if (status === 'done') {
+          noteEl.style.textDecoration = 'line-through';
+          noteEl.style.color = 'var(--muted)';
+          row.style.background = 'rgba(0,0,0,.12)';
+        } else {
+          noteEl.style.textDecoration = '';
+          noteEl.style.color = 'var(--text)';
+          row.style.background = 'var(--surf)';
+        }
+      }
+      const statusBtn = row.querySelector('.btn-ghost');
+      if (statusBtn) statusBtn.textContent = status === 'done' ? '✓ Done' : '◯ Open';
+    }
+    closeAdminEdit();
+  });
+}
+
+function adminResetPin(uid) {
+  const newPin = prompt(`Set a new PIN for User #${uid}:\n(4–6 digits, cannot be 999999)`);
+  if (newPin === null) return; // cancelled
+  const fd = new FormData();
+  fd.append('pin', newPin);
+  fetch(`/admin/user/${uid}/reset_pin`, { method: 'POST', body: fd })
     .then(r => r.json())
     .then(data => {
-      if (!data.ok) return;
-      // Update local cache
-      if (typeof ADMIN_TASKS !== 'undefined' && ADMIN_TASKS[tid]) {
-        ADMIN_TASKS[tid] = { n: note, w: who, p: pri, s: status };
+      if (data.ok) {
+        alert(`PIN for User #${uid} has been updated.`);
+      } else {
+        alert('Error: ' + (data.error || 'Could not reset PIN'));
       }
-      // Update the row in the DOM
-      const row = document.getElementById('atr' + tid);
-      if (row) {
-        const noteEl = row.querySelector('div[style*="word-break"]');
-        if (noteEl) {
-          noteEl.textContent = note || '(no note)';
-          if (status === 'done') {
-            noteEl.style.textDecoration = 'line-through';
-            noteEl.style.color = 'var(--muted)';
-            row.style.background = 'rgba(0,0,0,.12)';
-          } else {
-            noteEl.style.textDecoration = '';
-            noteEl.style.color = 'var(--text)';
-            row.style.background = 'var(--surf)';
-          }
-        }
-        const statusBtn = row.querySelector('.btn-ghost');
-        if (statusBtn) statusBtn.textContent = status === 'done' ? '✓ Done' : '◯ Open';
-      }
-      closeAdminEdit();
-    });
+    })
+    .catch(() => alert('Network error — PIN not changed'));
 }
 
 function adminToggleStatus(tid, btn) {
