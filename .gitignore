@@ -1,0 +1,18 @@
+# Database credentials — never commit
+db.conf
+
+# SQLite remnant (no longer used after PostgreSQL migration)
+instance/pawpad.db
+
+# Backups
+instance/backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Environment
+.env

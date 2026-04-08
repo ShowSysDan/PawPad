@@ -1,18 +1,19 @@
 """
 PawPad — Task Manager  (app.py)
-Flask + SQLAlchemy + SQLite.
+Flask + SQLAlchemy + PostgreSQL.
 Attachments (images, PDFs, files) stored as BLOBs in the database.
-Background thread handles rolling database backups.
+Background thread handles rolling database backups (pg_dump).
 PIN 999999 → Settings (syslog + backup config + upload limits).
 Sessions persist for SESSION_DAYS (default 30) via signed cookies.
+DB credentials and schema are documented in db.conf.
 """
 
 from flask import (Flask, render_template, request, redirect,
                    url_for, session, jsonify, Response)
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime, timedelta
-import base64, hashlib, json, logging, logging.handlers
-import mimetypes, os, re, sqlite3, threading, time
+import base64, configparser, hashlib, json, logging, logging.handlers
+import mimetypes, os, re, subprocess, threading, time
 
 # ══════════════════════════════════════════════════════════════════════
 #  CONFIG
@@ -20,11 +21,25 @@ import mimetypes, os, re, sqlite3, threading, time
 
 SESSION_DAYS = 30
 SETTINGS_PIN = '999999'
-DB_PATH      = os.path.join(os.path.dirname(__file__), 'instance', 'pawpad.db')
+
+_cfg = configparser.ConfigParser()
+_cfg.read(os.path.join(os.path.dirname(__file__), 'db.conf'))
+_db = _cfg['database']
+DB_CONF = {
+    'host':     _db.get('host',     'localhost'),
+    'port':     _db.get('port',     '5432'),
+    'name':     _db.get('name',     'pawpad'),
+    'user':     _db.get('user',     ''),
+    'password': _db.get('password', ''),
+}
+DATABASE_URL = (
+    f"postgresql://{DB_CONF['user']}:{DB_CONF['password']}"
+    f"@{DB_CONF['host']}:{DB_CONF['port']}/{DB_CONF['name']}"
+)
 
 app = Flask(__name__, template_folder='.')
 app.secret_key = os.environ.get('PAWPAD_SECRET', 'pawpad-labrador-secret-change-in-prod')
-app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DB_PATH}'
+app.config['SQLALCHEMY_DATABASE_URI']        = DATABASE_URL
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=SESSION_DAYS)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB hard ceiling on total POST
@@ -165,15 +180,21 @@ def plog(msg):
 
 def _do_backup(label, backup_dir, keep):
     os.makedirs(backup_dir, exist_ok=True)
-    dest = os.path.join(backup_dir, f'pawpad_{label}_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}.db')
+    dest = os.path.join(backup_dir, f'pawpad_{label}_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}.dump')
     try:
-        src = sqlite3.connect(DB_PATH); dst = sqlite3.connect(dest)
-        src.backup(dst); dst.close(); src.close()
+        env = os.environ.copy()
+        env['PGPASSWORD'] = DB_CONF['password']
+        result = subprocess.run(
+            ['pg_dump', '-h', DB_CONF['host'], '-p', DB_CONF['port'],
+             '-U', DB_CONF['user'], '-F', 'c', '-f', dest, DB_CONF['name']],
+            env=env, capture_output=True, text=True, timeout=300)
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr)
         plog(f"Backup [{label}] → {dest}")
     except Exception as e:
         plog(f"Backup [{label}] FAILED: {e}"); return
     existing = sorted(f for f in os.listdir(backup_dir)
-                      if f.startswith(f'pawpad_{label}_') and f.endswith('.db'))
+                      if f.startswith(f'pawpad_{label}_') and f.endswith('.dump'))
     while len(existing) > keep:
         try: os.remove(os.path.join(backup_dir, existing.pop(0)))
         except Exception: pass
@@ -186,7 +207,7 @@ def _backup_loop():
                 cfg  = get_all_settings()
                 if cfg['backup_enabled'] != '1': time.sleep(60); continue
                 bdir = cfg['backup_path'].strip() or \
-                       os.path.join(os.path.dirname(DB_PATH), 'backups')
+                       os.path.join(os.path.dirname(__file__), 'instance', 'backups')
                 now  = datetime.utcnow()
                 for freq, secs in [('hourly',3600),('daily',86400)]:
                     if cfg[f'backup_{freq}_enabled'] != '1': continue
@@ -683,7 +704,6 @@ def settings():
 # ══════════════════════════════════════════════════════════════════════
 
 with app.app_context():
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     db.create_all()
     setup_syslog()
 
